@@ -7,6 +7,7 @@ echo ============================================
 echo.
 
 set "PYEXE=%~dp0python\python.exe"
+if not exist "%PYEXE%" if exist "C:\Users\Administrator\Desktop\Infinite-Canvas-main\python\python.exe" set "PYEXE=C:\Users\Administrator\Desktop\Infinite-Canvas-main\python\python.exe"
 
 if exist "%PYEXE%" (
     echo [OK] Using bundled Python

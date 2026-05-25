@@ -2,6 +2,7 @@
 cd /d "%~dp0"
 
 set "PYEXE=%~dp0python\python.exe"
+if not exist "%PYEXE%" set "PYEXE=C:\Users\Administrator\Desktop\Infinite-Canvas-main\python\python.exe"
 if not exist "%PYEXE%" set "PYEXE=python"
 
 echo Starting ComfyUI-API-Modelscope...
