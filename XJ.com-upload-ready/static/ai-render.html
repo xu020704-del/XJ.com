@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="/static/images/logo.png" type="image/png">
+    <title>AI渲染</title>
+    <script>
+        (function(){
+            try {
+                var theme = localStorage.getItem('studio_theme') || localStorage.getItem('canvas_theme') || 'dark';
+                if(theme === 'dark') document.documentElement.classList.add('theme-dark');
+            } catch(e) {}
+        })();
+    </script>
+    <script src="/static/vendor/js/lucide.js?v=2026.05.23.15"></script>
+    <script src="/static/js/theme.js?v=2026.05.23.15"></script>
+    <style>
+        @import url('/static/vendor/css/fonts.css?v=2026.05.23.15');
+        :root {
+            --bg:#050505;
+            --panel:#111113;
+            --panel-2:#18181b;
+            --line:#2a2a2f;
+            --text:#f8fafc;
+            --muted:#9ca3af;
+            --soft:#71717a;
+            --accent:#d7ff2f;
+            --accent-2:#a3e635;
+            --danger:#ef4444;
+        }
+        * { box-sizing:border-box; }
+        html, body { margin:0; width:100%; min-height:100%; background:var(--bg); color:var(--text); font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; }
+        body { overflow:hidden; }
+        button, input, select, textarea { font:inherit; }
+        button { cursor:pointer; }
+        .app { height:100vh; display:grid; grid-template-columns:360px minmax(0,1fr); background:var(--bg); }
+        .left {
+            border-right:1px solid var(--line);
+            background:linear-gradient(180deg,#0b0b0c,#050505);
+            padding:18px 14px;
+            overflow-y:auto;
+        }
+        .brand { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+        .brand-title { font-size:22px; font-weight:950; letter-spacing:-.04em; font-style:italic; }
+        .brand-title span { color:var(--accent); }
+        .ghost-btn {
+            width:38px; height:38px; border-radius:12px; border:1px solid var(--line);
+            background:var(--panel); color:var(--text); display:grid; place-items:center;
+            transition:transform .18s ease, border-color .18s ease, background-color .18s ease;
+        }
+        .ghost-btn:hover { transform:scale(1.07); border-color:#555; background:#17171a; }
+        .tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; padding:4px; border:1px solid var(--line); border-radius:14px; background:#09090a; margin-bottom:16px; }
+        .tab { height:34px; border:0; border-radius:10px; background:transparent; color:var(--muted); font-size:12px; font-weight:800; transition:transform .18s ease, background-color .18s ease, color .18s ease; }
+        .tab:hover { transform:scale(1.03); background:#151518; color:var(--text); }
+        .tab.active { background:#fff; color:#111; }
+        .section { border:1px solid var(--line); background:linear-gradient(145deg,var(--panel),#0d0d0f); border-radius:18px; padding:14px; margin-bottom:14px; transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+        .section:hover { transform:translateY(-2px); border-color:#3a3a42; box-shadow:0 18px 36px rgba(0,0,0,.18); }
+        .section-title { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:900; margin-bottom:10px; }
+        .hint { color:var(--muted); font-size:12px; line-height:1.65; margin:0 0 12px; }
+        .upload {
+            position:relative; min-height:210px; border:1px dashed #3f3f46; border-radius:16px;
+            background:#08080a; display:flex; align-items:center; justify-content:center; overflow:hidden;
+            transition:transform .2s ease, border-color .2s ease, background-color .2s ease;
+        }
+        .upload:hover { transform:scale(1.01); border-color:#6b7280; }
+        .upload.drag { border-color:var(--accent); background:#111405; }
+        .upload-empty { text-align:center; color:var(--muted); display:flex; flex-direction:column; align-items:center; gap:10px; }
+        .upload-empty i { color:var(--accent); }
+        .preview { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#fff; }
+        .preview-grid {
+            position:absolute; inset:12px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+            align-content:start; overflow:auto; padding-right:2px;
+        }
+        .preview-thumb {
+            position:relative; min-height:84px; border:1px solid rgba(255,255,255,.12); border-radius:12px;
+            background:#fff; overflow:hidden; cursor:zoom-in; transition:transform .18s ease, border-color .18s ease;
+        }
+        .preview-thumb:hover { transform:scale(1.025); border-color:rgba(215,255,47,.7); }
+        .preview-thumb img { width:100%; height:100%; min-height:84px; object-fit:contain; display:block; background:#fff; }
+        .remove-ref {
+            position:absolute; top:5px; right:5px; width:24px; height:24px; border-radius:999px;
+            border:1px solid rgba(255,255,255,.2); background:rgba(0,0,0,.68); color:#fff; display:grid; place-items:center;
+        }
+        .reference-count {
+            position:absolute; left:12px; bottom:12px; border:1px solid rgba(255,255,255,.12);
+            border-radius:999px; background:rgba(0,0,0,.7); color:#f8fafc; font-size:11px; font-weight:900;
+            padding:5px 9px; backdrop-filter:blur(8px);
+        }
+        .clear-img {
+            position:absolute; top:10px; right:10px; width:32px; height:32px; border-radius:999px;
+            border:1px solid rgba(255,255,255,.22); background:rgba(0,0,0,.72); color:#fff; display:none; place-items:center;
+        }
+        .has-image .clear-img { display:grid; }
+        .field { display:flex; flex-direction:column; gap:7px; margin-top:12px; }
+        .label { font-size:11px; font-weight:900; color:var(--muted); letter-spacing:.04em; }
+        .select, .input, .textarea {
+            width:100%; border:1px solid var(--line); background:#0a0a0c; color:var(--text);
+            border-radius:13px; outline:none; padding:0 12px; min-height:40px;
+            transition:border-color .18s ease, transform .18s ease, background-color .18s ease;
+        }
+        .select:hover, .input:hover, .textarea:hover { border-color:#45454d; background:#0f0f12; }
+        .textarea { padding:12px; min-height:150px; resize:vertical; line-height:1.55; }
+        .textarea-row { position:relative; }
+        .textarea-expand {
+            position:absolute; right:10px; top:10px; width:32px; height:32px; border-radius:10px;
+            border:1px solid var(--line); background:rgba(20,20,23,.9); color:#d4d4d8;
+            display:grid; place-items:center; transition:transform .18s ease, background-color .18s ease, color .18s ease;
+        }
+        .textarea-expand:hover { transform:scale(1.08); background:#222228; color:#fff; }
+        .textarea-row .textarea { padding-right:48px; }
+        .select:focus, .input:focus, .textarea:focus { border-color:#666; }
+        .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .ratio-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+        .ratio {
+            height:46px; border:1px solid var(--line); border-radius:13px; background:#101012; color:var(--muted);
+            display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11px; font-weight:900;
+            transition:transform .18s ease, border-color .18s ease, background-color .18s ease, color .18s ease;
+        }
+        .ratio:hover { transform:scale(1.04); border-color:#4b5563; }
+        .ratio span { width:18px; height:18px; background:#6b7280; border-radius:3px; display:block; }
+        .ratio[data-ratio="3:4"] span { width:14px; height:20px; }
+        .ratio[data-ratio="4:3"] span { width:22px; height:16px; }
+        .ratio[data-ratio="smart"] span {
+            width:20px; height:16px; background:transparent; border:2px solid #6b7280;
+            border-radius:4px; position:relative;
+        }
+        .ratio[data-ratio="smart"] span::after {
+            content:''; position:absolute; inset:4px; border-radius:2px; background:#6b7280;
+        }
+        .ratio.active { border-color:var(--accent); color:var(--accent); background:#172006; }
+        .ratio.active span { background:var(--accent); }
+        .ratio.active[data-ratio="smart"] span { background:transparent; border-color:var(--accent); }
+        .ratio.active[data-ratio="smart"] span::after { background:var(--accent); }
+        .primary {
+            width:100%; height:52px; border:0; border-radius:16px; background:var(--accent); color:#101010;
+            display:grid; grid-template-columns:minmax(0,1fr) 1px minmax(86px,.55fr); align-items:center; gap:0;
+            font-size:13px; font-weight:950; margin-top:12px; padding:0 16px;
+            transition:transform .18s ease, box-shadow .18s ease, filter .18s ease;
+        }
+        .primary:hover { transform:scale(1.025); box-shadow:0 16px 34px rgba(215,255,47,.18); filter:saturate(1.08); }
+        .primary[disabled] { opacity:.55; cursor:wait; }
+        .primary-action { display:flex; align-items:center; justify-content:center; gap:9px; min-width:0; }
+        .primary-divider { width:1px; height:24px; background:rgba(16,16,16,.22); justify-self:center; }
+        .cost-box { display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.15; min-width:0; }
+        .cost-label { font-size:10px; font-weight:900; opacity:.72; white-space:nowrap; }
+        .cost-value { font-size:13px; font-weight:1000; white-space:nowrap; }
+        .status { min-height:20px; color:var(--muted); font-size:12px; line-height:1.5; margin-top:10px; }
+        .right { overflow-y:auto; padding:18px; }
+        .topbar { display:none; }
+        .filters { display:flex; align-items:center; gap:8px; }
+        .chip { height:32px; border:1px solid var(--line); border-radius:10px; background:#111; color:var(--muted); padding:0 14px; font-size:12px; font-weight:900; }
+        .chip.active { background:var(--accent); color:#111; border-color:var(--accent); }
+        .workspace { min-height:calc(100vh - 36px); border:1px solid #1d1d22; border-radius:18px; background:#030303; padding:18px; }
+        .prompt-line { color:#b9c0cc; font-size:13px; line-height:1.7; margin:0 0 14px; max-width:1040px; }
+        .results { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,360px)); gap:14px; align-items:start; }
+        .empty {
+            min-height:520px; border:1px dashed #24242a; border-radius:16px; color:#52525b;
+            display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center;
+        }
+        .card { border:1px solid #25252b; border-radius:14px; background:#0d0d10; overflow:hidden; transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+        .card:hover { transform:translateY(-3px) scale(1.01); border-color:#3f3f46; box-shadow:0 22px 40px rgba(0,0,0,.2); }
+        .card-img-wrap { background:#fff; overflow:hidden; cursor:zoom-in; }
+        .card-img { width:100%; aspect-ratio:1/1; object-fit:contain; background:#fff; display:block; transition:transform .22s ease, filter .22s ease; }
+        .card-img, .image-modal-body img { -webkit-user-drag:auto; user-select:auto; }
+        .card-img-wrap:hover .card-img { transform:scale(1.045); filter:saturate(1.05); }
+        .card-meta { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px; color:var(--muted); font-size:11px; }
+        .card-actions { display:flex; gap:7px; }
+        .icon-btn { width:32px; height:32px; border-radius:10px; border:1px solid var(--line); background:#141417; color:#d4d4d8; display:grid; place-items:center; }
+        .icon-btn { transition:transform .18s ease, background-color .18s ease, color .18s ease; }
+        .icon-btn:hover { transform:scale(1.08); background:#202024; color:#fff; }
+        .modal {
+            position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.72);
+            display:none; align-items:center; justify-content:center; padding:28px;
+        }
+        .modal.open { display:flex; }
+        .modal-panel {
+            width:min(920px, calc(100vw - 56px)); max-height:calc(100vh - 56px);
+            border:1px solid #303038; background:#0d0d10; border-radius:18px; box-shadow:0 30px 80px rgba(0,0,0,.45);
+            overflow:hidden;
+        }
+        .modal-head {
+            height:52px; display:flex; align-items:center; justify-content:space-between; gap:12px;
+            padding:0 14px; border-bottom:1px solid var(--line); color:#f4f4f5; font-size:13px; font-weight:900;
+        }
+        .modal-close {
+            width:34px; height:34px; border-radius:11px; border:1px solid var(--line); background:#151518; color:#fff;
+            display:grid; place-items:center; transition:transform .18s ease, background-color .18s ease;
+        }
+        .modal-close:hover { transform:scale(1.08); background:#232329; }
+        .editor-modal-body { padding:14px; }
+        .editor-modal-textarea {
+            width:100%; height:min(520px, calc(100vh - 180px)); min-height:320px; resize:none;
+            border:1px solid var(--line); border-radius:14px; background:#070708; color:#fff; outline:none;
+            padding:16px; line-height:1.7; font-size:15px;
+        }
+        .editor-modal-actions { display:flex; justify-content:flex-end; gap:10px; padding:0 14px 14px; }
+        .modal-secondary, .modal-primary {
+            height:38px; border-radius:12px; padding:0 18px; font-size:13px; font-weight:900;
+            transition:transform .18s ease, filter .18s ease;
+        }
+        .modal-secondary { border:1px solid var(--line); background:#141417; color:#d4d4d8; }
+        .modal-primary { border:0; background:var(--accent); color:#111; }
+        .modal-secondary:hover, .modal-primary:hover { transform:scale(1.04); filter:saturate(1.08); }
+        .image-modal-panel {
+            width:calc(100vw - 40px); height:calc(100vh - 40px);
+            border:1px solid #303038; background:#08080a; border-radius:18px; overflow:hidden;
+            box-shadow:0 30px 80px rgba(0,0,0,.45);
+        }
+        .image-viewer-title { display:flex; align-items:center; gap:10px; min-width:0; }
+        .image-viewer-count { color:var(--muted); font-size:12px; font-weight:800; }
+        .image-viewer-tools { display:flex; align-items:center; gap:8px; }
+        .viewer-btn {
+            width:34px; height:34px; border-radius:11px; border:1px solid var(--line); background:#151518; color:#fff;
+            display:grid; place-items:center; transition:transform .18s ease, background-color .18s ease, opacity .18s ease;
+        }
+        .viewer-btn:hover:not(:disabled) { transform:scale(1.08); background:#232329; }
+        .viewer-btn:disabled { opacity:.35; cursor:not-allowed; }
+        .zoom-label { min-width:48px; text-align:center; color:#d4d4d8; font-size:12px; font-weight:900; }
+        .image-modal-body {
+            height:calc(100% - 52px); overflow:hidden; background:#111;
+            display:flex; align-items:center; justify-content:center; padding:18px; cursor:grab;
+        }
+        .image-modal-body.panning { cursor:grabbing; }
+        .image-preview-stage {
+            min-width:100%; min-height:100%; display:flex; align-items:center; justify-content:center;
+        }
+        .image-modal-body img {
+            max-width:100%; max-height:calc(100vh - 128px); width:auto; height:auto;
+            object-fit:contain; display:block; background:#fff; border-radius:10px;
+            transition:width .16s ease, height .16s ease, transform .08s ease; cursor:inherit;
+        }
+        .image-modal-body.panning img { transition:none; }
+        .loading-card { border:1px solid #25252b; border-radius:14px; background:#0d0d10; min-height:360px; display:grid; place-items:center; color:var(--muted); }
+        .spinner { width:26px; height:26px; border:2px solid #333; border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; margin:0 auto 12px; }
+        @keyframes spin { to { transform:rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition:none !important; animation-duration:.001ms !important; }
+        }
+        @media (max-width:900px) {
+            body { overflow:auto; }
+            .app { height:auto; min-height:100vh; grid-template-columns:1fr; }
+            .left { border-right:0; border-bottom:1px solid var(--line); }
+            .workspace { min-height:420px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <aside class="left">
+            <div class="brand">
+                <div class="brand-title">AI<span>渲染</span></div>
+                <button class="ghost-btn" type="button" onclick="resetForm()" title="重置"><i data-lucide="rotate-ccw"></i></button>
+            </div>
+            <div class="tabs">
+                <button class="tab active" type="button">产品白底</button>
+                <button class="tab" type="button">快速</button>
+                <button class="tab" type="button">电商主图</button>
+            </div>
+            <section class="section">
+                <div class="section-title"><i data-lucide="image-plus"></i><span>产品图</span></div>
+                <p class="hint">上传一张产品图，AI会把产品主体单独拿出来，转换成干净白底电商图。</p>
+                <div id="dropZone" class="upload" onclick="fileInput.click()">
+                    <input id="fileInput" type="file" accept="image/*" multiple hidden>
+                    <div id="uploadEmpty" class="upload-empty">
+                        <i data-lucide="plus-circle"></i>
+                        <strong>点击或拖入产品图</strong>
+                        <span>支持粘贴截图</span>
+                    </div>
+                    <div id="previewGrid" class="preview-grid" hidden></div>
+                    <div id="referenceCount" class="reference-count" hidden>0 张参考图</div>
+                    <button class="clear-img" type="button" onclick="clearImage(event)"><i data-lucide="x"></i></button>
+                </div>
+            </section>
+            <section class="section">
+                <div class="section-title"><i data-lucide="sparkles"></i><span>渲染设置</span></div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span class="label">API平台</span>
+                        <select id="providerSelect" class="select" onchange="setProvider(this.value)"></select>
+                    </label>
+                    <label class="field">
+                        <span class="label">模型</span>
+                        <select id="modelSelect" class="select"></select>
+                    </label>
+                </div>
+                <div class="field">
+                    <span class="label">出图比例</span>
+                    <div class="ratio-grid">
+                        <button class="ratio active" type="button" data-ratio="1:1" onclick="setRatio('1:1')"><span></span>1:1</button>
+                        <button class="ratio" type="button" data-ratio="3:4" onclick="setRatio('3:4')"><span></span>3:4</button>
+                        <button class="ratio" type="button" data-ratio="4:3" onclick="setRatio('4:3')"><span></span>4:3</button>
+                        <button class="ratio" type="button" data-ratio="smart" onclick="setRatio('smart')"><span></span>智能</button>
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span class="label">分辨率</span>
+                        <select id="resolutionSelect" class="select" onchange="updateRenderCost()">
+                            <option value="1024">1K</option>
+                            <option value="2048" selected>2K</option>
+                            <option value="3840">4K</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span class="label">数量</span>
+                        <select id="countSelect" class="select">
+                            <option value="1">1张</option>
+                            <option value="2">2张</option>
+                            <option value="4">4张</option>
+                        </select>
+                    </label>
+                </div>
+                <label class="field">
+                    <span class="label">补充要求</span>
+                    <div class="textarea-row">
+                        <textarea id="extraPrompt" class="textarea" placeholder="可选：在这里补充你想加强控制的要求，例如保持正面视角、标签文字必须清晰、增强金属反光、阴影更轻、不要改变瓶盖颜色"></textarea>
+                        <button class="textarea-expand" type="button" onclick="openPromptEditor()" title="放大编辑">
+                            <i data-lucide="expand"></i>
+                        </button>
+                    </div>
+                </label>
+                <button id="renderBtn" class="primary" type="button" onclick="renderProduct()">
+                    <span class="primary-action"><i data-lucide="wand-sparkles"></i><span>一键AI渲染</span></span>
+                    <span class="primary-divider" aria-hidden="true"></span>
+                    <span class="cost-box">
+                        <span class="cost-label">单张消耗</span>
+                        <span id="renderCost" class="cost-value">¥0.74</span>
+                    </span>
+                </button>
+                <div id="status" class="status"></div>
+            </section>
+        </aside>
+        <main class="right">
+            <div class="topbar">
+                <div class="filters">
+                    <button class="chip active" type="button">全部</button>
+                    <button class="chip" type="button">白底图</button>
+                    <button class="chip" type="button">本次生成</button>
+                </div>
+                <button class="ghost-btn" type="button" onclick="clearResults()" title="清空结果"><i data-lucide="trash-2"></i></button>
+            </div>
+            <section class="workspace">
+                <p class="prompt-line">将图中产品单独拿出来，生成纯白背景、产品居中、边缘干净、保留真实材质和包装文字的电商主图。</p>
+                <div id="results" class="results">
+                    <div id="emptyState" class="empty">
+                        <i data-lucide="box"></i>
+                        <strong>结果会显示在这里</strong>
+                        <span>上传产品图后点击“一键AI渲染”</span>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    <div id="promptEditorModal" class="modal" onclick="closePromptEditor(event)">
+        <div class="modal-panel" onclick="event.stopPropagation()">
+            <div class="modal-head">
+                <span>编辑补充要求</span>
+                <button class="modal-close" type="button" onclick="closePromptEditor()"><i data-lucide="x"></i></button>
+            </div>
+            <div class="editor-modal-body">
+                <textarea id="promptEditorText" class="editor-modal-textarea" placeholder="在这里写更完整的产品保留、材质、光影、构图要求"></textarea>
+            </div>
+            <div class="editor-modal-actions">
+                <button class="modal-secondary" type="button" onclick="closePromptEditor()">取消</button>
+                <button class="modal-primary" type="button" onclick="savePromptEditor()">写入</button>
+            </div>
+        </div>
+    </div>
+    <div id="imagePreviewModal" class="modal" onclick="closeImagePreview(event)">
+        <div class="image-modal-panel" onclick="event.stopPropagation()">
+            <div class="modal-head">
+                <div class="image-viewer-title">
+                    <span>图片预览</span>
+                    <span id="imagePreviewCount" class="image-viewer-count">1 / 1</span>
+                </div>
+                <div class="image-viewer-tools">
+                    <button id="previewPrevBtn" class="viewer-btn" type="button" onclick="stepImagePreview(-1)" title="上一张"><i data-lucide="chevron-left"></i></button>
+                    <button id="previewNextBtn" class="viewer-btn" type="button" onclick="stepImagePreview(1)" title="下一张"><i data-lucide="chevron-right"></i></button>
+                    <button class="viewer-btn" type="button" onclick="zoomImagePreview(-0.2)" title="缩小"><i data-lucide="minus"></i></button>
+                    <span id="imageZoomLabel" class="zoom-label">100%</span>
+                    <button class="viewer-btn" type="button" onclick="zoomImagePreview(0.2)" title="放大"><i data-lucide="plus"></i></button>
+                    <button class="viewer-btn" type="button" onclick="resetImagePreviewZoom()" title="适应屏幕"><i data-lucide="maximize"></i></button>
+                    <a id="imageOpenOriginal" class="viewer-btn" href="#" target="_blank" rel="noopener" title="打开原图"><i data-lucide="external-link"></i></a>
+                    <button class="modal-close" type="button" onclick="closeImagePreview()"><i data-lucide="x"></i></button>
+                </div>
+            </div>
+            <div class="image-modal-body">
+                <div class="image-preview-stage">
+                    <img id="imagePreviewLarge" alt="放大预览" draggable="true">
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        let uploadedRefs = [];
+        let uploadedPreviews = [];
+        let uploadedRef = null;
+        let uploadedPreview = '';
+        let uploadedDims = null;
+        let apiProviders = [];
+        let providerId = '';
+        let activeRatio = '1:1';
+        let previewImages = [];
+        let previewIndex = 0;
+        let previewZoom = 1;
+        let previewPan = { x: 0, y: 0 };
+        let previewFit = { width: 0, height: 0 };
+        const RESULT_HISTORY_KEY = 'ai_render_result_history_v1';
+        const RESULT_HISTORY_LIMIT = 80;
+        const MAX_REFERENCE_IMAGES = 10;
+        const RUNNINGHUB_PRICE_TABLE = [
+            {
+                pattern: /rhart-image-n-g31-flash-official/i,
+                prices: {1024: 0.49, 2048: 0.74, 3840: 0.99}
+            },
+            {
+                pattern: /rhart-image-n-pro-official/i,
+                prices: {1024: 0.80, 2048: 1.00, 3840: 1.50}
+            },
+            {
+                pattern: /rhart-image-n-g31-flash/i,
+                prices: {1024: 0.08, 2048: 0.08, 3840: 0.08}
+            }
+        ];
+
+        function refreshIcons(){ if(window.lucide) lucide.createIcons(); }
+        refreshIcons();
+        const uploadEmptyStrong = document.querySelector('#uploadEmpty strong');
+        const uploadEmptyHint = document.querySelector('#uploadEmpty span');
+        const uploadSectionHint = document.querySelector('.section .hint');
+        if(uploadEmptyStrong) uploadEmptyStrong.textContent = '点击或拖入产品图';
+        if(uploadEmptyHint) uploadEmptyHint.textContent = '支持多张参考图 / 粘贴截图';
+        if(uploadSectionHint) uploadSectionHint.textContent = '上传一张或多张产品图，AI会综合参考图把产品主体单独拿出来，转换成干净白底电商图。';
+
+        window.addEventListener('message', event => {
+            if(event.data?.type === 'studio-theme' && window.StudioTheme) {
+                window.StudioTheme.set(event.data.theme);
+                document.documentElement.classList.toggle('theme-dark', event.data.theme === 'dark');
+            }
+        });
+        window.addEventListener('keydown', event => {
+            if(event.key === 'Escape'){
+                closePromptEditor();
+                closeImagePreview();
+            }
+            if(document.getElementById('imagePreviewModal')?.classList.contains('open')){
+                if(event.key === 'ArrowLeft'){
+                    event.preventDefault();
+                    stepImagePreview(-1);
+                }
+                if(event.key === 'ArrowRight'){
+                    event.preventDefault();
+                    stepImagePreview(1);
+                }
+            }
+        });
+        window.addEventListener('resize', () => {
+            if(document.getElementById('imagePreviewModal')?.classList.contains('open')){
+                previewFit = { width: 0, height: 0 };
+                computePreviewFit();
+                applyImagePreviewZoom();
+            }
+        });
+
+        function setStatus(text, danger=false){
+            const el = document.getElementById('status');
+            el.textContent = text || '';
+            el.style.color = danger ? 'var(--danger)' : 'var(--muted)';
+        }
+        function unique(values){
+            const seen = new Set();
+            return (values || []).map(v => String(v || '').trim()).filter(v => v && !seen.has(v) && seen.add(v));
+        }
+        function imageProviders(){
+            const list = apiProviders.filter(p => p.enabled !== false && unique(p.image_models).length);
+            const keyed = list.filter(p => p.has_key);
+            const usable = keyed.length ? keyed : list;
+            return usable.length ? usable : [{id:'comfly', name:'默认API', image_models:['gpt-image-2']}];
+        }
+        function providerById(id){
+            return imageProviders().find(p => p.id === id) || imageProviders()[0];
+        }
+        function providerModels(id){
+            return unique(providerById(id)?.image_models || []);
+        }
+        function preferredModel(models){
+            return models.find(m => /rhart-image-n-g31-flash\/image-to-image/i.test(m))
+                || models.find(m => /rhart-image-n-g31-flash-official\/image-to-image/i.test(m))
+                || models.find(m => /rhart-image-n-pro-official\/edit-ultra/i.test(m))
+                || models.find(m => /image-to-image|edit|编辑/i.test(m))
+                || models[0] || '';
+        }
+        function escapeHtml(str){
+            return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+        }
+        function absoluteImageUrl(url){
+            try {
+                return new URL(url, window.location.origin).href;
+            } catch(e) {
+                return url;
+            }
+        }
+        function readResultHistory(){
+            try {
+                const data = JSON.parse(localStorage.getItem(RESULT_HISTORY_KEY) || '[]');
+                return Array.isArray(data) ? data.filter(item => item && item.url) : [];
+            } catch(e) {
+                return [];
+            }
+        }
+        function writeResultHistory(items){
+            try {
+                localStorage.setItem(RESULT_HISTORY_KEY, JSON.stringify(items.slice(0, RESULT_HISTORY_LIMIT)));
+            } catch(e) {}
+        }
+        function rememberResult(record){
+            const url = absoluteImageUrl(record.url);
+            const items = readResultHistory().filter(item => absoluteImageUrl(item.url) !== url);
+            items.unshift({
+                url,
+                model: record.model || '',
+                createdAt: record.createdAt || Date.now()
+            });
+            writeResultHistory(items);
+        }
+        async function initConfig(){
+            try {
+                const cfg = await fetch('/api/config').then(r => r.json());
+                apiProviders = Array.isArray(cfg.api_providers) ? cfg.api_providers : [];
+            } catch(e) {
+                setStatus('读取API配置失败，请先检查API设置。', true);
+            }
+            const providers = imageProviders();
+            providerId = providers[0]?.id || 'comfly';
+            renderProviderControls();
+        }
+        function renderProviderControls(){
+            const providerSelect = document.getElementById('providerSelect');
+            const modelSelect = document.getElementById('modelSelect');
+            const providers = imageProviders();
+            if(!providers.some(p => p.id === providerId)) providerId = providers[0]?.id || '';
+            providerSelect.innerHTML = providers.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === providerId ? 'selected' : ''}>${escapeHtml(p.name || p.id)}</option>`).join('');
+            const models = providerModels(providerId);
+            const current = modelSelect.value && models.includes(modelSelect.value) ? modelSelect.value : preferredModel(models);
+            modelSelect.innerHTML = models.map(m => `<option value="${escapeHtml(m)}" ${m === current ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('');
+            updateRenderCost();
+        }
+        function setProvider(id){
+            providerId = id;
+            renderProviderControls();
+        }
+        function setRatio(value){
+            activeRatio = value;
+            document.querySelectorAll('.ratio').forEach(btn => btn.classList.toggle('active', btn.dataset.ratio === value));
+        }
+        function selectedResolutionBase(){
+            return Number(document.getElementById('resolutionSelect')?.value) || 1024;
+        }
+        function runningHubUnitPrice(model, base){
+            const item = RUNNINGHUB_PRICE_TABLE.find(row => row.pattern.test(model || ''));
+            if(!item) return null;
+            return item.prices[base] ?? item.prices[2048] ?? null;
+        }
+        function formatRmb(value){
+            if(value == null) return '待查询';
+            return `¥${Number(value).toFixed(2).replace(/\.00$/, '')}`;
+        }
+        function updateRenderCost(){
+            const cost = document.getElementById('renderCost');
+            if(!cost) return;
+            const model = document.getElementById('modelSelect')?.value || '';
+            const price = isRunningHubProvider() ? runningHubUnitPrice(model, selectedResolutionBase()) : null;
+            cost.textContent = price == null ? '按平台计费' : `${formatRmb(price)}/张`;
+        }
+        function snapSize(value){
+            return Math.max(64, Math.round(value / 16) * 16);
+        }
+        function isRunningHubProvider(){
+            return String(providerId || '').toLowerCase() === 'runninghub';
+        }
+        function fitProviderSize(width, height){
+            let w = snapSize(width);
+            let h = snapSize(height);
+            if(isRunningHubProvider() && Math.min(w, h) < 1600){
+                const scale = 1600 / Math.min(w, h);
+                w = snapSize(w * scale);
+                h = snapSize(h * scale);
+            }
+            return `${w}x${h}`;
+        }
+        function smartSize(base){
+            if(!uploadedDims?.width || !uploadedDims?.height) return fitProviderSize(base, base);
+            const ratio = uploadedDims.width / uploadedDims.height;
+            if(ratio >= 1) return fitProviderSize(base, base / ratio);
+            return fitProviderSize(base * ratio, base);
+        }
+        function sizeValue(){
+            const base = Number(document.getElementById('resolutionSelect').value) || 1024;
+            if(activeRatio === '3:4') return fitProviderSize(base * 0.75, base);
+            if(activeRatio === '4:3') return fitProviderSize(base, base * 0.75);
+            if(activeRatio === 'smart') return smartSize(base);
+            return fitProviderSize(base, base);
+        }
+        async function legacySingleUploadFile(file){
+            if(!file || !file.type.startsWith('image/')) return;
+            setStatus('正在上传产品图...');
+            const reader = new FileReader();
+            reader.onload = e => {
+                uploadedPreview = e.target.result;
+                uploadedDims = null;
+                const preview = document.getElementById('preview');
+                preview.src = uploadedPreview;
+                preview.hidden = false;
+                document.getElementById('dropZone').classList.add('has-image');
+                const probe = new Image();
+                probe.onload = () => {
+                    uploadedDims = { width: probe.naturalWidth, height: probe.naturalHeight };
+                };
+                probe.src = uploadedPreview;
+            };
+            reader.readAsDataURL(file);
+            const form = new FormData();
+            form.append('files', file);
+            const data = await fetch('/api/ai/upload', { method:'POST', body:form }).then(async r => {
+                if(!r.ok) throw new Error((await r.json()).detail || '上传失败');
+                return r.json();
+            });
+            uploadedRef = data.files?.[0] || null;
+            setStatus(uploadedRef ? '产品图已就绪。' : '上传失败，未返回图片地址。', !uploadedRef);
+        }
+        function legacySingleClearImage(event){
+            if(event) event.stopPropagation();
+            uploadedRef = null;
+            uploadedPreview = '';
+            uploadedDims = null;
+            const preview = document.getElementById('preview');
+            preview.src = '';
+            preview.hidden = true;
+            document.getElementById('dropZone').classList.remove('has-image');
+            setStatus('');
+        }
+        function readFileAsDataUrl(file){
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = event => resolve(event.target.result);
+                reader.onerror = () => reject(new Error('图片读取失败'));
+                reader.readAsDataURL(file);
+            });
+        }
+        function setUploadedDimsFromFirst(){
+            uploadedDims = null;
+            if(!uploadedPreviews.length) return;
+            const probe = new Image();
+            probe.onload = () => {
+                uploadedDims = { width: probe.naturalWidth, height: probe.naturalHeight };
+            };
+            probe.src = uploadedPreviews[0];
+        }
+        function renderUploadPreviews(){
+            const grid = document.getElementById('previewGrid');
+            const count = document.getElementById('referenceCount');
+            const hasImages = uploadedRefs.length > 0;
+            uploadedRef = uploadedRefs[0] || null;
+            uploadedPreview = uploadedPreviews[0] || '';
+            grid.hidden = !hasImages;
+            count.hidden = !hasImages;
+            document.getElementById('uploadEmpty').style.display = hasImages ? 'none' : 'flex';
+            document.getElementById('dropZone').classList.toggle('has-image', hasImages);
+            count.textContent = `${uploadedRefs.length} 张参考图`;
+            grid.innerHTML = uploadedPreviews.map((src, index) => `
+                <div class="preview-thumb" onclick="openUploadedPreview(event, ${index})" title="点击放大">
+                    <img src="${escapeHtml(src)}" alt="产品参考图 ${index + 1}" draggable="true" oncontextmenu="event.stopPropagation()">
+                    <button class="remove-ref" type="button" onclick="removeUploadedRef(event, ${index})" title="移除"><i data-lucide="x"></i></button>
+                </div>
+            `).join('');
+            refreshIcons();
+        }
+        async function uploadFiles(fileList){
+            const files = [...(fileList || [])].filter(file => file && file.type.startsWith('image/'));
+            if(!files.length) return;
+            const slots = Math.max(0, MAX_REFERENCE_IMAGES - uploadedRefs.length);
+            const picked = files.slice(0, slots);
+            if(!picked.length){
+                setStatus(`最多支持 ${MAX_REFERENCE_IMAGES} 张参考图。`, true);
+                return;
+            }
+            setStatus(`正在上传 ${picked.length} 张产品参考图...`);
+            const previews = await Promise.all(picked.map(readFileAsDataUrl));
+            const form = new FormData();
+            picked.forEach(file => form.append('files', file));
+            const data = await fetch('/api/ai/upload', { method:'POST', body:form }).then(async r => {
+                if(!r.ok) throw new Error((await r.json()).detail || '上传失败');
+                return r.json();
+            });
+            const refs = Array.isArray(data.files) ? data.files.filter(Boolean) : [];
+            const added = Math.min(refs.length, previews.length);
+            for(let i = 0; i < added; i++){
+                uploadedRefs.push(refs[i]);
+                uploadedPreviews.push(previews[i]);
+            }
+            setUploadedDimsFromFirst();
+            renderUploadPreviews();
+            const clipped = files.length > picked.length ? `，已自动保留前 ${MAX_REFERENCE_IMAGES} 张` : '';
+            setStatus(added ? `${uploadedRefs.length} 张参考图已就绪${clipped}。` : '上传失败，未返回图片地址。', !added);
+        }
+        async function uploadFile(file){
+            return uploadFiles(file ? [file] : []);
+        }
+        function removeUploadedRef(event, index){
+            if(event) event.stopPropagation();
+            uploadedRefs.splice(index, 1);
+            uploadedPreviews.splice(index, 1);
+            setUploadedDimsFromFirst();
+            renderUploadPreviews();
+            setStatus(uploadedRefs.length ? `${uploadedRefs.length} 张参考图已就绪。` : '');
+        }
+        function clearImage(event){
+            if(event) event.stopPropagation();
+            uploadedRefs = [];
+            uploadedPreviews = [];
+            uploadedDims = null;
+            renderUploadPreviews();
+            setStatus('');
+        }
+        function resetForm(){
+            clearImage();
+            document.getElementById('extraPrompt').value = '';
+            setRatio('1:1');
+            setStatus('');
+        }
+        function clearResults(){
+            document.getElementById('results').innerHTML = `<div id="emptyState" class="empty"><i data-lucide="box"></i><strong>结果会显示在这里</strong><span>上传产品图后点击“一键AI渲染”</span></div>`;
+            writeResultHistory([]);
+            refreshIcons();
+        }
+        function openPromptEditor(){
+            const modal = document.getElementById('promptEditorModal');
+            const editor = document.getElementById('promptEditorText');
+            editor.value = document.getElementById('extraPrompt').value;
+            modal.classList.add('open');
+            setTimeout(() => editor.focus(), 30);
+        }
+        function closePromptEditor(event){
+            if(event && event.target !== event.currentTarget) return;
+            document.getElementById('promptEditorModal').classList.remove('open');
+        }
+        function savePromptEditor(){
+            document.getElementById('extraPrompt').value = document.getElementById('promptEditorText').value;
+            closePromptEditor();
+        }
+        function collectPreviewImages(){
+            const urls = [...document.querySelectorAll('.card-img-wrap')]
+                .map(el => el.dataset.previewUrl)
+                .filter(Boolean);
+            previewImages = [...new Set(urls)];
+            return previewImages;
+        }
+        function computePreviewFit(){
+            const img = document.getElementById('imagePreviewLarge');
+            const body = document.querySelector('.image-modal-body');
+            const naturalWidth = img.naturalWidth || 1;
+            const naturalHeight = img.naturalHeight || 1;
+            const maxWidth = Math.max(120, (body?.clientWidth || window.innerWidth) - 36);
+            const maxHeight = Math.max(120, (body?.clientHeight || window.innerHeight) - 36);
+            const scale = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight, 1);
+            previewFit = {
+                width: Math.max(1, Math.round(naturalWidth * scale)),
+                height: Math.max(1, Math.round(naturalHeight * scale))
+            };
+        }
+        function applyImagePreviewZoom(){
+            const img = document.getElementById('imagePreviewLarge');
+            if(!previewFit.width || !previewFit.height) computePreviewFit();
+            img.style.maxWidth = 'none';
+            img.style.maxHeight = 'none';
+            img.style.width = `${Math.round(previewFit.width * previewZoom)}px`;
+            img.style.height = `${Math.round(previewFit.height * previewZoom)}px`;
+            img.style.transform = `translate(${Math.round(previewPan.x)}px, ${Math.round(previewPan.y)}px)`;
+            document.getElementById('imageZoomLabel').textContent = `${Math.round(previewZoom * 100)}%`;
+        }
+        function updateImagePreviewState(){
+            const total = previewImages.length || 1;
+            const hasMany = previewImages.length > 1;
+            document.getElementById('imagePreviewCount').textContent = `${Math.min(previewIndex + 1, total)} / ${total}`;
+            document.getElementById('previewPrevBtn').disabled = !hasMany || previewIndex <= 0;
+            document.getElementById('previewNextBtn').disabled = !hasMany || previewIndex >= previewImages.length - 1;
+            applyImagePreviewZoom();
+        }
+        function setImagePreview(index){
+            if(!previewImages.length) return;
+            previewIndex = Math.max(0, Math.min(index, previewImages.length - 1));
+            const img = document.getElementById('imagePreviewLarge');
+            previewZoom = 1;
+            previewPan = { x: 0, y: 0 };
+            previewFit = { width: 0, height: 0 };
+            img.onload = () => {
+                computePreviewFit();
+                updateImagePreviewState();
+            };
+            img.src = previewImages[previewIndex];
+            document.getElementById('imageOpenOriginal').href = previewImages[previewIndex];
+            updateImagePreviewState();
+        }
+        function openUploadedPreview(event, index=0){
+            if(event) event.stopPropagation();
+            if(!uploadedPreviews.length) return;
+            previewImages = uploadedPreviews.slice();
+            document.getElementById('imagePreviewModal').classList.add('open');
+            setImagePreview(index);
+        }
+        function openImagePreview(url, single=false){
+            const modal = document.getElementById('imagePreviewModal');
+            if(single) {
+                previewImages = url ? [url] : [];
+            } else {
+                collectPreviewImages();
+                if(url && !previewImages.includes(url)) previewImages.push(url);
+            }
+            const index = Math.max(0, previewImages.indexOf(url));
+            modal.classList.add('open');
+            setImagePreview(index);
+        }
+        function stepImagePreview(direction){
+            if(!document.getElementById('imagePreviewModal')?.classList.contains('open')) return;
+            const next = previewIndex + direction;
+            if(next < 0 || next >= previewImages.length) return;
+            setImagePreview(next);
+        }
+        function zoomImagePreview(delta){
+            if(!document.getElementById('imagePreviewModal')?.classList.contains('open')) return;
+            previewZoom = Math.max(0.25, Math.min(5, previewZoom + delta));
+            applyImagePreviewZoom();
+        }
+        function resetImagePreviewZoom(){
+            previewZoom = 1;
+            previewPan = { x: 0, y: 0 };
+            applyImagePreviewZoom();
+        }
+        function closeImagePreview(event){
+            if(event && event.target !== event.currentTarget) return;
+            const modal = document.getElementById('imagePreviewModal');
+            modal.classList.remove('open');
+            document.getElementById('imagePreviewLarge').src = '';
+            document.getElementById('imageOpenOriginal').href = '#';
+            previewZoom = 1;
+            previewPan = { x: 0, y: 0 };
+        }
+        document.querySelector('.image-modal-body')?.addEventListener('wheel', event => {
+            if(!document.getElementById('imagePreviewModal')?.classList.contains('open')) return;
+            event.preventDefault();
+            zoomImagePreview(event.deltaY > 0 ? -0.15 : 0.15);
+        }, { passive:false });
+        (function enableImagePan(){
+            const body = document.querySelector('.image-modal-body');
+            if(!body) return;
+            let isPanning = false;
+            let startX = 0;
+            let startY = 0;
+            let startPanX = 0;
+            let startPanY = 0;
+            body.addEventListener('mousedown', event => {
+                if(event.button !== 0 || !document.getElementById('imagePreviewModal')?.classList.contains('open')) return;
+                isPanning = true;
+                startX = event.clientX;
+                startY = event.clientY;
+                startPanX = previewPan.x;
+                startPanY = previewPan.y;
+                body.classList.add('panning');
+                event.preventDefault();
+            });
+            window.addEventListener('mousemove', event => {
+                if(!isPanning) return;
+                previewPan = {
+                    x: startPanX + (event.clientX - startX),
+                    y: startPanY + (event.clientY - startY)
+                };
+                applyImagePreviewZoom();
+            });
+            window.addEventListener('mouseup', () => {
+                if(!isPanning) return;
+                isPanning = false;
+                body.classList.remove('panning');
+            });
+        })();
+        function basePrompt(){
+            const extra = document.getElementById('extraPrompt').value.trim();
+            const builtInPrompt = [
+                '参考图中的产品为主体，保留产品原有的外观结构、比例、材质、颜色、包装细节、logo 位置和标签布局。去除人物、背景、杂物、装饰元素、海报文字和无关物体，只保留单个产品本体。',
+                '生成一张高端电商级白底产品精修图，产品居中摆放，正面展示，带轻微 3/4 透视角度，产品比例真实，边缘干净锐利，细节清晰。纯白背景，专业商业摄影棚布光，左上方柔和主光，右侧弱补光，顶部轻微轮廓光，光影自然，高光柔和，明暗过渡细腻。',
+                '产品材质真实准确，表面质感高级，瓶身/盒身/金属/玻璃/塑料/纸盒等材质表现清晰，反光自然不过曝，底部有轻微真实接触阴影，整体画面干净、明亮、通透、高级、真实。适合淘宝、天猫、京东、抖音电商主图使用。',
+                '8K 超高清，商业产品摄影，产品精修，真实渲染，真实光线追踪，高清细节，干净白底，专业棚拍，极简高级感。'
+            ].join('\n\n');
+            const multiReferencePrompt = uploadedRefs.length > 1
+                ? `本次提供了 ${uploadedRefs.length} 张产品参考图，请综合多张图片识别同一个产品的外观、结构、材质、包装文字和细节，以最清晰、最完整、最一致的产品主体为准。`
+                : '';
+            const promptCore = multiReferencePrompt ? [builtInPrompt, multiReferencePrompt].join('\n\n') : builtInPrompt;
+            if(!extra) return promptCore;
+            return [
+                promptCore,
+                '用户补充要求，必须在不破坏上述电商白底精修标准的前提下优先执行：',
+                extra
+            ].join('\n\n');
+        }
+        function addLoadingCard(index){
+            const empty = document.getElementById('emptyState');
+            if(empty) empty.remove();
+            const card = document.createElement('div');
+            card.className = 'loading-card';
+            card.id = `loading-${index}`;
+            card.innerHTML = '<div><div class="spinner"></div><div>正在渲染白底图...</div></div>';
+            document.getElementById('results').prepend(card);
+            return card;
+        }
+        function resultCardHtml(imageUrl, model){
+            return `
+                <div class="card-img-wrap" data-preview-url="${escapeHtml(imageUrl)}" onclick="openImagePreview(this.dataset.previewUrl)" title="点击放大">
+                    <img class="card-img" src="${escapeHtml(imageUrl)}" alt="AI渲染白底图" draggable="true">
+                </div>
+                <div class="card-meta">
+                    <span>${escapeHtml(model || 'AI渲染')}</span>
+                    <div class="card-actions">
+                        <a class="icon-btn" href="${escapeHtml(imageUrl)}" download title="下载"><i data-lucide="download"></i></a>
+                    </div>
+                </div>
+            `;
+        }
+        function renderResultRecord(record, loadingCard=null, persist=false){
+            const imageUrl = absoluteImageUrl(record.url);
+            const model = record.model || document.getElementById('modelSelect')?.value || 'AI渲染';
+            const card = document.createElement('article');
+            card.className = 'card';
+            card.innerHTML = resultCardHtml(imageUrl, model);
+            if(loadingCard) {
+                loadingCard.replaceWith(card);
+            } else {
+                const empty = document.getElementById('emptyState');
+                if(empty) empty.remove();
+                document.getElementById('results').appendChild(card);
+            }
+            if(persist) rememberResult({url:imageUrl, model});
+            refreshIcons();
+        }
+        function restoreResultHistory(){
+            const items = readResultHistory();
+            if(!items.length) return;
+            const empty = document.getElementById('emptyState');
+            if(empty) empty.remove();
+            items.forEach(item => renderResultRecord(item));
+        }
+        function addResultCard(result, loadingCard){
+            const url = result.images?.[0];
+            if(!url) return;
+            renderResultRecord({
+                url,
+                model: result.model || document.getElementById('modelSelect').value || 'AI渲染'
+            }, loadingCard, true);
+        }
+        async function renderProduct(){
+            if(!uploadedRefs.length){ setStatus('请先上传产品图。', true); return; }
+            const btn = document.getElementById('renderBtn');
+            const count = Number(document.getElementById('countSelect').value) || 1;
+            const model = document.getElementById('modelSelect').value;
+            btn.disabled = true;
+            setStatus(`正在调用 ${providerById(providerId)?.name || providerId} 生成白底图...`);
+            try {
+                for(let i = 0; i < count; i++){
+                    const loading = addLoadingCard(Date.now() + '-' + i);
+                    const result = await fetch('/api/online-image', {
+                        method:'POST',
+                        headers:{'Content-Type':'application/json'},
+                        body:JSON.stringify({
+                            prompt: basePrompt(),
+                            provider_id: providerId,
+                            model,
+                            size: sizeValue(),
+                            quality: 'auto',
+                            reference_images: uploadedRefs
+                        })
+                    }).then(async r => {
+                        if(!r.ok) throw new Error((await r.json()).detail || '生成失败');
+                        return r.json();
+                    });
+                    addResultCard(result, loading);
+                }
+                setStatus('白底图生成完成。');
+            } catch(err) {
+                document.querySelectorAll('.loading-card').forEach(el => el.remove());
+                setStatus(err.message || '生成失败，请检查API设置。', true);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        document.getElementById('modelSelect')?.addEventListener('change', updateRenderCost);
+        fileInput.addEventListener('change', e => {
+            uploadFiles(e.target.files).catch(err => setStatus(err.message || '上传失败', true));
+            e.target.value = '';
+        });
+        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+        dropZone.addEventListener('drop', e => {
+            e.preventDefault();
+            dropZone.classList.remove('drag');
+            uploadFiles(e.dataTransfer.files).catch(err => setStatus(err.message || '上传失败', true));
+        });
+        window.addEventListener('paste', e => {
+            const files = [...(e.clipboardData?.items || [])]
+                .filter(x => x.kind === 'file' && x.type.startsWith('image/'))
+                .map(x => x.getAsFile())
+                .filter(Boolean);
+            if(files.length) uploadFiles(files).catch(err => setStatus(err.message || '上传失败', true));
+        });
+        restoreResultHistory();
+        initConfig();
+    </script>
+</body>
+</html>
